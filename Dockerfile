@@ -7,6 +7,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Install openenv-core specifically
+RUN pip install --no-cache-dir openenv-core>=0.2.0 || pip install --no-cache-dir openenv-core
+
 EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s \
