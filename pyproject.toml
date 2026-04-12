@@ -28,7 +28,10 @@ dev = [
 ]
 
 [project.scripts]
-serve = "server.app:main"
+serve  = "server.app:main"
+server = "server.app:main"
+start  = "server.app:main"
+app    = "server.app:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
