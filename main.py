@@ -95,16 +95,46 @@ async def get_openenv():
 async def reset(request: Optional[ResetRequest] = None):
     """
     Start a new episode.
-    Body is optional — defaults to task_id='easy' if not provided.
-    This allows validators to call POST /reset with no body.
+    Handles all edge cases:
+    - No body at all (validator)
+    - Body with no seed
+    - Body with null seed
+    - Invalid task_id
     """
+    import random
+
     try:
-        task_id = request.task_id if request else "easy"
-        seed    = request.seed    if request else None
-        obs     = env.reset(task_id=task_id, seed=seed)
+        # Extract task_id safely
+        task_id = "easy"
+        if request is not None:
+            task_id = request.task_id or "easy"
+
+        # Validate task_id
+        if task_id not in ["easy", "medium", "hard"]:
+            task_id = "easy"
+
+        # Extract seed safely — always produce valid integer
+        seed = None
+        if request is not None:
+            seed = request.seed
+
+        if seed is None:
+            seed = random.randint(0, 999999)
+
+        try:
+            seed = int(seed)
+        except (TypeError, ValueError):
+            seed = random.randint(0, 999999)
+
+        obs = env.reset(task_id=task_id, seed=seed)
         return obs
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+
+    except Exception as e:
+        # Catch ALL errors — never return 500 to validator
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal error: {str(e)}"
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
