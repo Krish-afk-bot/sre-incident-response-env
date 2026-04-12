@@ -1,0 +1,48 @@
+name: sre-incident-response
+version: "1.0.0"
+description: >
+  AI training environment simulating real-world SRE incident response.
+  An agent acts as an on-call engineer: reads alerts, metrics, and logs
+  from a simulated microservices production system, diagnoses root causes,
+  and executes fix commands to restore system health.
+
+author: "Team SRE-OpenEnv"
+license: MIT
+tags: [openenv, sre, incident-response, devops, infrastructure]
+
+tasks:
+  - id: easy
+    name: "Single Point of Failure"
+    description: "Identify root cause from clean single-service failure"
+    difficulty: easy
+    max_steps: 10
+    reward_range: [0.0, 1.0]
+
+  - id: medium
+    name: "Cascading Failure"
+    description: "Find upstream root cause among 4 simultaneously alerting services"
+    difficulty: medium
+    max_steps: 12
+    reward_range: [-0.5, 1.0]
+
+  - id: hard
+    name: "Multi-Signal Incident"
+    description: "Correlate 3 data sources, beat red herrings, execute real fix commands"
+    difficulty: hard
+    max_steps: 15
+    reward_range: [-1.0, 1.0]
+
+observation_space:
+  type: object
+  description: "Structured view of current incident state including alerts, metrics, and logs"
+
+action_space:
+  type: object
+  description: "Diagnosis or command execution actions"
+
+endpoints:
+  reset: POST /reset
+  step: POST /step
+  state: GET /state
+  tasks: GET /tasks
+  health: GET /health

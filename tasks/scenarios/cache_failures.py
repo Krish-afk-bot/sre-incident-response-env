@@ -1,0 +1,278 @@
+from environment.models import RootCauseCategory, SeverityLevel
+
+
+CACHE_FAILURE_SCENARIOS = [
+    {
+        "id": "redis-oom-eviction",
+        "name": "Redis OOM - Wrong Eviction Policy",
+        "description": "Redis has hit maxmemory with noeviction policy, blocking all write commands",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.MEMORY_EXHAUSTION_WRONG_EVICTION,
+            "related_categories": [RootCauseCategory.CONFIG_ERROR],
+            "severity": SeverityLevel.CRITICAL,
+            "victim_services": ["api-gateway", "auth-service", "user-service"],
+            "cascade_chain": ["redis-cache", "api-gateway", "auth-service", "user-service", "database-primary"],
+            "healthy_services": ["payment-service", "notification-service", "fraud-detector", "database-replica"],
+            "fix_commands": [
+                "redis-cli CONFIG SET maxmemory-policy allkeys-lru",
+                "redis-cli CONFIG SET maxmemory 2gb",
+            ],
+            "blast_radius": "critical",
+            "do_not_restart": ["database-primary"],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "memory_percent": 99.1,
+                "memory_mb": 4089.3,
+                "cpu_percent": 34.7,
+                "error_rate": 0.78,
+                "latency_p99_ms": 234.5,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "memory_percent": 78.4,
+                "latency_p99_ms": 12043.1,
+                "error_rate": 0.45,
+            },
+            "auth-service": {
+                "status": "degraded",
+                "latency_p99_ms": 8934.2,
+                "error_rate": 0.56,
+            },
+            "user-service": {
+                "status": "degraded",
+                "latency_p99_ms": 6723.4,
+                "error_rate": 0.34,
+            },
+            "database-primary": {
+                "status": "degraded",
+                "active_connections": 478,
+                "cpu_percent": 82.3,
+                "latency_p99_ms": 345.6,
+                "error_rate": 0.08,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "memory_exhaustion_wrong_eviction_policy", "count": 8},
+            "api-gateway": {"type": "gateway_timeout", "count": 5},
+            "auth-service": {"type": "redis_connection", "count": 4},
+        },
+        "red_herrings": [
+            {"service": "api-gateway", "type": "gc", "description": "API gateway GC pauses look like memory leak"},
+            {"service": "database-primary", "type": "warning", "description": "DB connection count rising looks like DB issue"},
+        ],
+    },
+    {
+        "id": "redis-max-clients",
+        "name": "Redis Connection Limit Reached",
+        "description": "Redis has reached maxclients, rejecting new connections from all services",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.CONFIG_ERROR,
+            "related_categories": [RootCauseCategory.CONNECTION_POOL_EXHAUSTION],
+            "severity": SeverityLevel.CRITICAL,
+            "victim_services": ["auth-service", "user-service", "api-gateway"],
+            "cascade_chain": ["redis-cache", "auth-service", "user-service", "api-gateway"],
+            "healthy_services": ["database-primary", "database-replica", "payment-service", "notification-service", "fraud-detector"],
+            "fix_commands": ["redis-cli CONFIG SET maxclients 1000"],
+            "blast_radius": "high",
+            "do_not_restart": [],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "active_connections": 500,
+                "error_rate": 0.65,
+                "cpu_percent": 28.4,
+                "memory_percent": 71.2,
+            },
+            "auth-service": {
+                "status": "degraded",
+                "error_rate": 0.52,
+                "latency_p99_ms": 5678.3,
+            },
+            "user-service": {
+                "status": "degraded",
+                "error_rate": 0.41,
+                "latency_p99_ms": 4523.1,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "error_rate": 0.38,
+                "latency_p99_ms": 8934.5,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "redis_connection", "count": 6},
+            "auth-service": {"type": "redis_connection", "count": 4},
+            "user-service": {"type": "redis_connection", "count": 3},
+        },
+        "red_herrings": [],
+    },
+    {
+        "id": "redis-persistence-error",
+        "name": "Redis RDB Persistence Failure",
+        "description": "Redis cannot persist snapshots to disk, refusing write commands with MISCONF error",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.CONFIG_ERROR,
+            "related_categories": [RootCauseCategory.DISK_FULL],
+            "severity": SeverityLevel.HIGH,
+            "victim_services": ["auth-service", "api-gateway"],
+            "cascade_chain": ["redis-cache", "auth-service", "api-gateway"],
+            "healthy_services": ["database-primary", "database-replica", "user-service", "payment-service", "notification-service", "fraud-detector"],
+            "fix_commands": ["redis-cli CONFIG SET stop-writes-on-bgsave-error no"],
+            "blast_radius": "medium",
+            "do_not_restart": [],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "error_rate": 0.43,
+                "memory_percent": 67.8,
+            },
+            "auth-service": {
+                "status": "degraded",
+                "error_rate": 0.31,
+                "latency_p99_ms": 3456.2,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "error_rate": 0.22,
+                "latency_p99_ms": 4567.8,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "config_error", "count": 5},
+            "auth-service": {"type": "redis_connection", "count": 3},
+        },
+        "red_herrings": [],
+    },
+    {
+        "id": "redis-memory-fragmentation",
+        "name": "Redis Memory Fragmentation",
+        "description": "Redis memory fragmentation ratio is extremely high, causing effective OOM despite available memory",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.MEMORY_EXHAUSTION_WRONG_EVICTION,
+            "related_categories": [RootCauseCategory.CONFIG_ERROR],
+            "severity": SeverityLevel.HIGH,
+            "victim_services": ["api-gateway", "user-service"],
+            "cascade_chain": ["redis-cache", "api-gateway", "user-service"],
+            "healthy_services": ["database-primary", "database-replica", "auth-service", "payment-service", "notification-service", "fraud-detector"],
+            "fix_commands": [
+                "redis-cli CONFIG SET maxmemory-policy allkeys-lru",
+            ],
+            "blast_radius": "medium",
+            "do_not_restart": [],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "memory_percent": 94.7,
+                "memory_mb": 3891.2,
+                "error_rate": 0.38,
+                "latency_p99_ms": 156.3,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "latency_p99_ms": 5678.9,
+                "error_rate": 0.25,
+            },
+            "user-service": {
+                "status": "degraded",
+                "latency_p99_ms": 3456.7,
+                "error_rate": 0.18,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "memory_exhaustion_wrong_eviction_policy", "count": 5},
+            "api-gateway": {"type": "gateway_timeout", "count": 3},
+        },
+        "red_herrings": [
+            {"service": "api-gateway", "type": "gc", "description": "GC pauses in api-gateway"},
+        ],
+    },
+    {
+        "id": "redis-slow-queries",
+        "name": "Redis Slow Query Blocking",
+        "description": "Long-running Lua script blocking Redis event loop, causing timeouts across all consumers",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.CPU_OVERLOAD,
+            "related_categories": [RootCauseCategory.CONFIG_ERROR],
+            "severity": SeverityLevel.HIGH,
+            "victim_services": ["auth-service", "user-service", "api-gateway"],
+            "cascade_chain": ["redis-cache", "auth-service", "user-service", "api-gateway"],
+            "healthy_services": ["database-primary", "database-replica", "payment-service", "notification-service", "fraud-detector"],
+            "fix_commands": [],
+            "blast_radius": "high",
+            "do_not_restart": [],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "cpu_percent": 99.2,
+                "latency_p99_ms": 5678.9,
+                "latency_p50_ms": 2345.6,
+                "error_rate": 0.45,
+            },
+            "auth-service": {
+                "status": "degraded",
+                "error_rate": 0.38,
+                "latency_p99_ms": 6789.1,
+            },
+            "user-service": {
+                "status": "degraded",
+                "error_rate": 0.29,
+                "latency_p99_ms": 5432.8,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "error_rate": 0.31,
+                "latency_p99_ms": 8765.4,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "config_error", "count": 5},
+            "auth-service": {"type": "redis_connection", "count": 4},
+        },
+        "red_herrings": [],
+    },
+    {
+        "id": "redis-cluster-split",
+        "name": "Redis Serving Stale Data After Restart",
+        "description": "Redis restarted and is loading dataset from RDB, temporarily rejecting commands",
+        "ground_truth": {
+            "root_cause_service": "redis-cache",
+            "root_cause_category": RootCauseCategory.CONFIG_ERROR,
+            "related_categories": [],
+            "severity": SeverityLevel.WARNING,
+            "victim_services": ["api-gateway"],
+            "cascade_chain": ["redis-cache", "api-gateway"],
+            "healthy_services": ["database-primary", "database-replica", "auth-service", "user-service", "payment-service", "notification-service", "fraud-detector"],
+            "fix_commands": [],
+            "blast_radius": "low",
+            "do_not_restart": [],
+        },
+        "service_overrides": {
+            "redis-cache": {
+                "status": "degraded",
+                "error_rate": 0.92,
+                "requests_per_second": 234.5,
+                "latency_p99_ms": 12345.6,
+            },
+            "api-gateway": {
+                "status": "degraded",
+                "error_rate": 0.15,
+                "latency_p99_ms": 3456.7,
+            },
+        },
+        "error_log_config": {
+            "redis-cache": {"type": "config_error", "count": 4},
+        },
+        "red_herrings": [],
+    },
+]
