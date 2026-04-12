@@ -1,24 +1,25 @@
 """
-server/app.py — OpenEnv required entry point
-This file is the [project.scripts] entry point for openenv validate.
-It imports and re-exports the main FastAPI app from main.py.
+server/app.py
+OpenEnv required entry point.
+Exposes main() function referenced in pyproject.toml [project.scripts].
 """
 
-import sys
 import os
+import sys
 
-# Add project root to path so imports work
+# Add project root to Python path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from main import app
-import uvicorn
 
 
 def main():
-    """Entry point for 'serve' script defined in pyproject.toml"""
+    """
+    Entry point for the 'serve' script.
+    Called by: pyproject.toml [project.scripts] serve = "server.app:main"
+    """
+    import uvicorn
     port = int(os.environ.get("PORT", 7860))
     uvicorn.run(
-        app,
+        "main:app",
         host="0.0.0.0",
         port=port,
         log_level="info",
