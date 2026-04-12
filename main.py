@@ -7,7 +7,7 @@ from typing import Optional, Dict, Any, List
 
 from environment.core import SREEnvironment
 from environment.models import (
-    Action, Observation, StepResult, EnvironmentState, TaskInfo, Reward,
+    Action, Observation, StepResult, EnvironmentState, TaskInfo, Reward, ResetRequest,
 )
 
 
@@ -28,9 +28,7 @@ app.add_middleware(
 env = SREEnvironment()
 
 
-class ResetRequest(BaseModel):
-    task_id: str
-    seed: Optional[int] = 0
+
 
 
 class ValidateRequest(BaseModel):
@@ -94,10 +92,17 @@ async def get_openenv():
 
 
 @app.post("/reset", response_model=Observation)
-async def reset(request: ResetRequest):
+async def reset(request: Optional[ResetRequest] = None):
+    """
+    Start a new episode.
+    Body is optional — defaults to task_id='easy' if not provided.
+    This allows validators to call POST /reset with no body.
+    """
     try:
-        observation = env.reset(task_id=request.task_id, seed=request.seed)
-        return observation
+        task_id = request.task_id if request else "easy"
+        seed    = request.seed    if request else None
+        obs     = env.reset(task_id=task_id, seed=seed)
+        return obs
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:

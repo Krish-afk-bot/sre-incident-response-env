@@ -184,4 +184,9 @@ class TaskInfo(BaseModel):
     num_scenarios: int
 
 
+class ResetRequest(BaseModel):
+    task_id: str = "easy"
+    seed: Optional[int] = None
+
+
 StepResult.model_rebuild()
