@@ -27,7 +27,17 @@ def _strip_red_herrings(scenario: Dict[str, Any]) -> Dict[str, Any]:
     return cleaned
 
 
-def get_easy_scenario(variant: int, seed: int) -> Dict[str, Any]:
+def get_easy_scenario(variant: int, seed: int = 42) -> Dict[str, Any]:
+    import random
+
+    # Sanitize seed — never allow None or non-integer
+    if seed is None:
+        seed = 42
+    try:
+        seed = int(seed)
+    except (TypeError, ValueError):
+        seed = 42
+
     random.seed(seed)
     base_idx = variant % len(EASY_BASE_SCENARIOS)
     base = _strip_red_herrings(EASY_BASE_SCENARIOS[base_idx])
@@ -40,7 +50,17 @@ def get_easy_scenario(variant: int, seed: int) -> Dict[str, Any]:
     return scenario
 
 
-def _apply_seed_variation(scenario: Dict[str, Any], seed: int):
+def _apply_seed_variation(scenario: Dict[str, Any], seed: int = 42):
+    import random
+
+    # Sanitize seed
+    if seed is None:
+        seed = 42
+    try:
+        seed = int(seed)
+    except (TypeError, ValueError):
+        seed = 42
+
     random.seed(seed + 1000)
     for svc_name, overrides in scenario.get("service_overrides", {}).items():
         for key, value in overrides.items():

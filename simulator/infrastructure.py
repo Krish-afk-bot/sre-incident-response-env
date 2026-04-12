@@ -7,6 +7,22 @@ from .logs import LogGenerator
 from .alerts import AlertGenerator
 
 
+def safe_seed(seed) -> int:
+    """
+    Convert any seed value to a safe integer.
+    Never returns None. Never crashes.
+    
+    Usage: seed = safe_seed(seed)
+    """
+    import random
+    if seed is None:
+        return random.randint(0, 999999)
+    try:
+        return int(seed)
+    except (TypeError, ValueError):
+        return random.randint(0, 999999)
+
+
 DEPENDENCY_GRAPH = {
     "api-gateway": ["auth-service", "user-service", "payment-service"],
     "auth-service": ["database-primary", "redis-cache"],
@@ -61,7 +77,7 @@ class InfrastructureSimulator:
             }
 
     def apply_scenario(self, scenario_config: Dict[str, Any], seed: int):
-        random.seed(seed)
+        random.seed(safe_seed(seed))
         self._initialize_healthy()
 
         for svc_name, overrides in scenario_config.get("service_overrides", {}).items():

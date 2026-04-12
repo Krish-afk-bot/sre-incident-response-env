@@ -41,13 +41,43 @@ class SREEnvironment:
         self.ground_truth: Optional[Dict[str, Any]] = None
         self.scenario_logs: Dict[str, List[LogLine]] = {}
 
-    def reset(self, task_id: str, seed: int = 0) -> Observation:
+    def reset(self, task_id: str, seed: Optional[int] = None) -> Observation:
+        """
+        Start a fresh episode.
+        seed is always converted to int — never stays None.
+        task_id defaults to 'easy' if invalid value passed.
+        """
+        import random
+        import uuid
+
+        # ── Sanitize inputs — never allow None or invalid values ──────────
+        
+        # Always ensure seed is a valid integer
+        if seed is None:
+            seed = random.randint(0, 999999)
+        try:
+            seed = int(seed)
+        except (TypeError, ValueError):
+            seed = random.randint(0, 999999)
+
+        # Always ensure task_id is valid
         if task_id not in TASK_CONFIG:
-            raise ValueError(f"Unknown task: {task_id}. Must be one of: {list(TASK_CONFIG.keys())}")
+            task_id = "easy"
 
         config = TASK_CONFIG[task_id]
+        
+        # ── Initialize episode ────────────────────────────────────────────
+
+        # Select variant safely
         variant = seed % 20
-        self.scenario = config["get_scenario"](variant, seed)
+
+        try:
+            self.scenario = config["get_scenario"](variant, seed)
+        except Exception:
+            # Fallback — use seed 42 if scenario loading fails
+            self.scenario = config["get_scenario"](42 % 20, 42)
+            seed = 42
+
         self.ground_truth = self.scenario["ground_truth"]
 
         self.infra.apply_scenario(self.scenario, seed)
